@@ -2,7 +2,7 @@ import SwiftUI
 
 struct LibraryView: View {
     @EnvironmentObject private var store: LibraryStore
-    @State private var playing: PlayableItem?
+    @EnvironmentObject private var coordinator: PlaybackCoordinator
 
     private let columns = [GridItem(.adaptive(minimum: 400, maximum: 520), spacing: 48)]
 
@@ -10,10 +10,13 @@ struct LibraryView: View {
         NavigationStack {
             Group {
                 if store.bookmarks.isEmpty {
-                    ContentUnavailableView(
-                        "No bookmarks yet",
-                        systemImage: "tv",
-                        description: Text("Add a stream or playlist URL in the Add tab, or load the demo streams from Settings."))
+                    VStack(spacing: 32) {
+                        ContentUnavailableView(
+                            "No bookmarks yet",
+                            systemImage: "tv",
+                            description: Text("Add a stream or channel list in the Add tab, or load the verified demo streams."))
+                        Button("Load demo streams") { store.addDemoContent() }
+                    }
                 } else {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 56) {
@@ -28,27 +31,31 @@ struct LibraryView: View {
             }
             .navigationTitle("Library")
             .navigationDestination(for: Bookmark.self) { bookmark in
-                PlaylistView(bookmark: bookmark)
+                ChannelGuideView(bookmark: bookmark)
             }
-        }
-        .fullScreenCover(item: $playing) { item in
-            PlayerScreen(item: item, store: store)
         }
     }
 
     @ViewBuilder
     private func tile(for bookmark: Bookmark) -> some View {
         let card = BookmarkCard(bookmark: bookmark,
-                                canResume: store.resumeEnabled && store.position(for: bookmark.url) != nil)
+                                canResume: store.resumeEnabled && store.position(for: bookmark.url.absoluteString) != nil,
+                                isFavorite: store.isFavorite(bookmark.ref.key))
         Group {
             if bookmark.kind == .playlist {
                 NavigationLink(value: bookmark) { card }
             } else {
-                Button { playing = PlayableItem(title: bookmark.title, url: bookmark.url) } label: { card }
+                Button { coordinator.play(bookmark: bookmark) } label: { card }
             }
         }
         .buttonStyle(.card)
         .contextMenu {
+            if bookmark.kind == .video {
+                Button("Play from beginning") { coordinator.play(bookmark: bookmark, startOver: true) }
+                Button(store.isFavorite(bookmark.ref.key) ? "Remove from Favorites" : "Add to Favorites") {
+                    store.toggleFavorite(bookmark.ref)
+                }
+            }
             Button("Delete", role: .destructive) { store.delete(bookmark) }
         }
     }
@@ -57,6 +64,7 @@ struct LibraryView: View {
 struct BookmarkCard: View {
     let bookmark: Bookmark
     let canResume: Bool
+    var isFavorite = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -66,15 +74,12 @@ struct BookmarkCard: View {
                     .font(.system(size: 72, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if canResume {
-                    Text("Resume")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(.black.opacity(0.55), in: Capsule())
-                        .foregroundStyle(.white)
-                        .padding(16)
+                HStack(spacing: 10) {
+                    if isFavorite { badge("★") }
+                    if bookmark.subtitleURL != nil { badge("CC") }
+                    if canResume { badge("Resume") }
                 }
+                .padding(16)
             }
             .frame(height: 210)
 
@@ -90,6 +95,15 @@ struct BookmarkCard: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(.black.opacity(0.55), in: Capsule())
+            .foregroundStyle(.white)
     }
 
     private var gradient: [Color] {

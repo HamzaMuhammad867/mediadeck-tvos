@@ -1,6 +1,6 @@
 import Foundation
 
-/// A saved entry in the library: either a single playable stream or an M3U playlist.
+/// A saved entry in the library: either a single playable stream or an M3U channel list.
 struct Bookmark: Identifiable, Codable, Hashable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
         case video
@@ -11,7 +11,7 @@ struct Bookmark: Identifiable, Codable, Hashable {
         var label: String {
             switch self {
             case .video: return "Video / stream"
-            case .playlist: return "M3U playlist"
+            case .playlist: return "Channel list (M3U)"
             }
         }
 
@@ -28,8 +28,15 @@ struct Bookmark: Identifiable, Codable, Hashable {
     var url: URL
     var kind: Kind
     var addedAt = Date()
+    /// Optional external SRT/VTT subtitle file for single videos.
+    var subtitleURL: URL?
 
-    /// `.m3u` is a plain playlist of links; `.m3u8` is normally an HLS stream AVPlayer plays directly.
+    var ref: MediaRef {
+        MediaRef.forURL(url, title: title, subtitle: url.host, subtitleURL: subtitleURL)
+    }
+
+    /// `.m3u` is a channel list. `.m3u8` is usually HLS, but can also be a channel list;
+    /// AddView confirms by inspecting the content.
     static func guessKind(for url: URL) -> Kind {
         url.pathExtension.lowercased() == "m3u" ? .playlist : .video
     }
@@ -45,17 +52,12 @@ struct Bookmark: Identifiable, Codable, Hashable {
     }
 }
 
-/// One line item parsed from an M3U playlist.
+/// One channel parsed from an M3U list.
 struct PlaylistEntry: Identifiable, Hashable {
     let id = UUID()
     let title: String
     let url: URL
     let group: String?
-}
-
-/// What the full-screen player is asked to show.
-struct PlayableItem: Identifiable {
-    let id = UUID()
-    let title: String
-    let url: URL
+    let logoURL: URL?
+    let tvgID: String?
 }

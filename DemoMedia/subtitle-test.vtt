@@ -1,0 +1,33 @@
+WEBVTT
+
+NOTE MediaDeck external subtitle test. Works with any video; each cue shows its own start time.
+
+1
+00:00:01.000 --> 00:00:05.000
+MediaDeck subtitle test
+Cue 1 · 0:01–0:05
+
+2
+00:00:06.000 --> 00:00:10.000
+If you can read this, external WebVTT subtitles work.
+
+3
+00:00:11.000 --> 00:00:15.000
+<i>Italic tags</i> and <b>bold tags</b> are stripped cleanly.
+
+4
+00:00:16.000 --> 00:00:20.000
+اختبار الترجمة العربية
+Arabic text renders right-to-left.
+
+5
+00:00:21.000 --> 00:00:25.000
+Scrub forward to 1:00 – the cue below should appear.
+
+6
+00:01:00.000 --> 00:01:05.000
+Cue 6 · 1:00 – seeking keeps subtitles in sync.
+
+7
+00:02:00.000 --> 00:02:05.000
+Cue 7 · 2:00 – end of the subtitle test.

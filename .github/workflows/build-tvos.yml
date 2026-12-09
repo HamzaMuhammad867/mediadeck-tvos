@@ -13,6 +13,9 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      - name: Verify demo streams are reachable
+        run: bash scripts/verify_streams.sh
+
       - name: Show Xcode and SDKs
         run: |
           xcodebuild -version
@@ -44,6 +47,14 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build | tee build.log
+
+      - name: Report compile errors as annotations
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            ERRORS=$(grep -E "error:" build.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Swift compile errors::${ERRORS}"
+          fi
 
       - name: Package IPA
         run: |
