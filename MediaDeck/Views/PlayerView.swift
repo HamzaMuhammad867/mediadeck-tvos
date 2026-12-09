@@ -218,7 +218,7 @@ final class PlayerSession: ObservableObject {
             isBuffering = false
             waitingSince = nil
             statusNote = nil
-        case .waitingToPlayAutomatically:
+        case .waitingToPlayAtSpecifiedRate:
             isBuffering = true
             if waitingSince == nil { waitingSince = Date() }
         case .paused:

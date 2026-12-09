@@ -24,8 +24,11 @@ enum DemoContent {
         Stream(title: "External subtitle test (WebVTT)",
                url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
                subtitleURL: "https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/subtitle-test.vtt"),
-        Stream(title: "Live test stream (Akamai)",
-               url: "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
+        Stream(title: "Apple HLS sample – MPEG-TS segments",
+               url: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8",
+               subtitleURL: nil),
+        Stream(title: "Direct MP4 test – 1080p H.264",
+               url: "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/1080/Big_Buck_Bunny_1080_10s_1MB.mp4",
                subtitleURL: nil)
     ]
 

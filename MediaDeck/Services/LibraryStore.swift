@@ -91,7 +91,8 @@ final class LibraryStore: ObservableObject {
     /// Replaces older demo entries with the current verified set and adds the demo channel guide.
     func addDemoContent() {
         let demoHosts = ["commondatastorage.googleapis.com", "devstreaming-cdn.apple.com", "test-streams.mux.dev",
-                         "demo.unified-streaming.com", "cph-p2p-msl.akamaized.net", "raw.githubusercontent.com"]
+                         "demo.unified-streaming.com", "cph-p2p-msl.akamaized.net", "raw.githubusercontent.com",
+                         "test-videos.co.uk"]
         bookmarks.removeAll { bookmark in demoHosts.contains(bookmark.url.host ?? "") }
 
         var fresh: [Bookmark] = []

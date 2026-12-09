@@ -1,8 +1,10 @@
 #EXTM3U
 #EXTINF:-1 tvg-id="apple-bipbop" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/test-pattern.png" group-title="Test patterns",Apple HLS sample (adaptive)
 https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
-#EXTINF:-1 tvg-id="akamai-live" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/live.png" group-title="Live",Akamai live test
-https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8
+#EXTINF:-1 tvg-id="apple-bipbop-ts" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/test-pattern.png" group-title="Test patterns",Apple HLS sample (MPEG-TS)
+https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8
+#EXTINF:-1 tvg-id="mp4-direct" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/live.png" group-title="Direct files",Direct MP4 (1080p, 10 s)
+https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/1080/Big_Buck_Bunny_1080_10s_1MB.mp4
 #EXTINF:-1 tvg-id="bbb" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/movie.png" group-title="Open movies (Blender, CC BY)",Big Buck Bunny
 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 #EXTINF:-1 tvg-id="tos" tvg-logo="https://raw.githubusercontent.com/HamzaMuhammad867/mediadeck-tvos/main/DemoMedia/logos/movie.png" group-title="Open movies (Blender, CC BY)",Tears of Steel
