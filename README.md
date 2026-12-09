@@ -1,197 +1,199 @@
 # MediaDeck – a native tvOS media app (sideloadable from Windows)
 
-A SwiftUI + AVKit app for Apple TV that puts your own streams, personal media server
-and openly licensed content on the home screen, with its own name and icon.
+A SwiftUI + AVKit app for Apple TV that plays your own media servers (Jellyfin, Plex), your own
+files and links, and public or openly licensed streams, with its own name and icon on the home screen.
 
-Target: Apple TV HD (A1625), tvOS 26.x. Deployment target tvOS 17.0. Public Apple APIs only.
+Target: Apple TV HD (A1625), tvOS 26.x · deployment target tvOS 17.0 · public Apple APIs only ·
+no third-party dependencies · bundle ID `com.optesol.mediadeck`.
 
----
-
-## 1. Feasibility assessment
-
-| Requirement | Status | How |
-|---|---|---|
-| Own name, icon, home-screen entry | ✅ Supported | Layered tvOS brand-asset icon + Top Shelf images |
-| URL input | ✅ Supported (for media) | Direct `.mp4` / `.mov` / HLS `.m3u8` URLs and `.m3u` playlists |
-| Render arbitrary web pages | ❌ Not possible with public APIs | See 1.1 |
-| Bookmarks + persistent settings | ✅ Supported | `UserDefaults` (JSON-encoded) |
-| Siri Remote / focus engine | ✅ Supported | Standard SwiftUI controls, `.card` button style, `contextMenu` |
-| AVPlayer playback, full screen, play/pause, seek | ✅ Supported | `AVPlayerViewController` (Apple's system player UI) |
-| Volume control in-app | ⚠️ Not an app feature on tvOS | Siri Remote volume buttons drive the TV/receiver (HDMI-CEC/IR) |
-| 1080p on Apple TV HD | ✅ Supported | HLS adaptive streams pick ≤1080p variants automatically |
-| Install via Sideloadly on Windows | ✅ Supported | Unsigned IPA from GitHub Actions; Sideloadly signs it |
-| No jailbreak / downgrade | ✅ | Normal developer signing |
-| DRM services (Netflix, Prime, Disney+, OSN+…) | ❌ By design | Use their official tvOS apps; FairPlay needs the provider's licence server |
-
-### 1.1 Why there is no web view
-tvOS ships WebKit internally but exposes **no public web-view API**: `WKWebView` and
-`UIWebView` are marked unavailable in the tvOS SDK. Open-source tvOS browsers
-(e.g. jvanakker's *tvOSBrowser*, the one you installed) reach `UIWebView` through the
-Objective-C runtime (`NSClassFromString("UIWebView")`), which is a private API. Consequences:
-
-- It can break in any tvOS update and can never ship on the App Store.
-- There is no focus-engine integration, so these apps simulate a mouse cursor — which is
-  why menus and full-screen buttons misbehave for you.
-- HTML5 video full screen, DRM (EME) and modern site features are unreliable.
-
-MediaDeck therefore stays on public APIs: it plays media URLs natively with AVPlayer,
-which is faster, uses the real Siri Remote controls and gets hardware decoding.
-
-### 1.2 Build environment
-Windows cannot compile tvOS apps; you need Xcode on macOS. Free/low-cost options:
-
-1. **GitHub Actions (recommended, free).** The `macos-15` runner image includes the
-   `appletvos` SDK. The workflow in `.github/workflows/build-tvos.yml` builds an unsigned
-   IPA. Public repos get free macOS minutes; private repos use your monthly quota, where
-   macOS minutes count at 10x.
-2. **Rented cloud Mac** (MacinCloud, AWS EC2 Mac, etc.) – pay-per-hour, use the same commands.
-3. **A borrowed Mac** – same commands as section 4.2.
-
-### 1.3 Free Apple ID limits (Sideloadly)
-- Apps signed with a free Apple ID expire after **7 days**; re-sign in Sideloadly to renew
-  (your settings and bookmarks survive a re-install over the top).
-- A free account can have only **3 sideloaded apps active** per device. tvOS Browser already uses one.
-- A paid Apple Developer account (USD 99/year) extends signing to 1 year.
+**Version 1.1.0 (build 2)**
 
 ---
 
-## 2. Architecture
+## 1. Features
+
+| Area | What you get |
+|---|---|
+| **Home** | Continue Watching, Favorites, Recently Played, and a "Pick up where you left off" banner after an interrupted session |
+| **Library** | Saved links (MP4/MOV/HLS) and M3U/M3U8 channel lists, favorite/delete from a long-press menu |
+| **Channel guide** | Groups on the left, channels with logos on the right, Siri Remote focus sections |
+| **Jellyfin** | Username/password sign-in, libraries, movies, shows → seasons → episodes, posters, server resume points, progress reported back |
+| **Plex** | plex.tv/link PIN sign-in (or manual URL + token), server discovery with automatic best-connection choice, same browsing as Jellyfin, progress and watched status reported back |
+| **Player** | Apple's system player (Siri Remote scrubbing, skip, info panel, embedded audio and subtitle tracks), plus **Quality** and **External subtitles** menus in the transport bar |
+| **Subtitles** | External SRT and WebVTT (UTF-8, Windows-1256 Arabic, Latin-1), from a URL or from Jellyfin/Plex text subtitle tracks, three sizes |
+| **Reliability** | HTTP preflight with specific messages for 401/403/404/408/410/429/5xx, automatic retry with backoff (honours `Retry-After`), connection timeouts, 25-second stall watchdog that reloads at the same position, up to 3 automatic reconnects |
+| **Progress** | Saved every 10 s and on exit; resumes automatically (can be switched off); finished items drop out of Continue Watching |
+| **Startup** | Open on Home, Library, Servers or the last-used screen; optional automatic resume of an interrupted video |
+| **Recovery** | Detects an unexpected exit, skips auto-resume after one (safe mode) and logs it; uncaught exceptions are logged |
+| **Diagnostics** | Settings → Diagnostics shows device info and the last 400 log events (tokens are stripped from logged URLs) |
+| **Storage** | Cache size and Clear cache, clear history/favorites/positions, Reset all data (server sign-ins are kept) |
+| **Memory** | Posters decoded already downsampled, 48 MB memory cap on the image cache, 16 MB/150 MB URL cache, memory-warning handler, buffer presets, player fully released on exit |
+
+### Not available on tvOS (by design)
+- **Web pages**: tvOS has no public web view. MediaDeck plays media URLs natively instead.
+- **In-app volume**: the Siri Remote's volume buttons control the TV or receiver directly.
+- **DRM services** (Netflix, Prime Video, OSN+, Shahid…): use their official Apple TV apps.
+- **Quality selection** only applies to adaptive HLS streams, including Jellyfin/Plex transcodes. Single-file MP4s have one quality.
+- **Android APKs**: tvOS has no Android runtime, and sideloaded apps can't use JIT, so emulation isn't possible.
+
+## 2. Verification status
+
+| Check | How it was verified |
+|---|---|
+| Compiles for tvOS device (Release, arm64) | ✅ GitHub Actions, every push |
+| Unsigned IPA packaged | ✅ GitHub Actions artifact |
+| Demo streams reachable (master and first variant playlist) | ✅ `scripts/verify_streams.sh` in CI, every push |
+| Installs via Sideloadly | ✅ v1.0 confirmed by you; 1.1 uses the same pipeline and bundle ID |
+
+**Needs testing on your Apple TV**, because the build machine has no Apple TV and no media server:
+
+| Feature | How to test |
+|---|---|
+| Playback, scrubbing, Quality menu | Settings → Load / refresh demo streams → play *Apple HLS sample* → swipe down → Quality |
+| Audio and subtitle tracks (embedded) | Same Apple sample: it has multiple audio and subtitle renditions |
+| External subtitles | Play *External subtitle test (WebVTT)*. The cues appear at 0:01, 0:06, 0:11, 0:16 (Arabic), 1:00 and 2:00 |
+| Resume and Continue Watching | Play Tears of Steel for over a minute, press Menu, check Home |
+| Channel guide | Library → *Demo channel guide* |
+| Jellyfin | Servers → Connect a Jellyfin server (needs your server) |
+| Plex | Servers → Connect a Plex server → plex.tv/link code (needs your Plex account and server) |
+| Stall recovery | Unplug the router for about 30 s during playback; the badge should show "Reconnecting (1/3)…" |
+| Interrupted session | Play something, then hold TV/Home and force-quit MediaDeck; relaunch shows the resume banner |
+| Keychain persistence | Sign in to a server, reinstall the same IPA with Sideloadly, and the sign-in should remain |
+
+If a server feature fails, open **Settings → Diagnostics** and send me the lines marked WARN or ERROR.
+
+## 3. Architecture
 
 ```
-MediaDeckApp (@main)
- └─ RootView (TabView: Library | Add | Settings)
-     ├─ LibraryView ── grid of BookmarkCard (focusable .card buttons)
-     │    ├─ video bookmark ──▶ PlayerScreen (fullScreenCover)
-     │    └─ playlist bookmark ─▶ PlaylistView ──▶ PlayerScreen
-     ├─ AddView ── TextFields + segmented Picker, validation, "Play now"
-     └─ SettingsView ── resume toggle, demo streams, delete all, about
+MediaDeckApp ─ crash flag, caches, audio session, scene phase
+ └─ RootView (TabView: Home | Library | Servers | Add | Settings)
+     ├─ fullScreenCover ← PlaybackCoordinator.current  (one player, shared by every screen)
+     │
+     ├─ HomeView ─ Shelf(MediaCard)… Continue Watching / Favorites / Recent
+     ├─ LibraryView ─ BookmarkCard grid ─▶ ChannelGuideView (M3U)
+     ├─ ServersView ─ JellyfinSetupView / PlexSetupView
+     │      └─ ServerLibrariesView ─▶ ServerItemsView (posters) ─▶ seasons ─▶ EpisodeList
+     │                                         └─▶ ServerItemDetailView
+     ├─ AddView ─ URL + optional subtitle URL, auto-detects HLS vs channel list
+     └─ SettingsView ─ DiagnosticsView
 
-LibraryStore (ObservableObject, injected as EnvironmentObject)
-  bookmarks · resumeEnabled · resume positions  →  UserDefaults
-
-M3UParser   async URLSession fetch + #EXTINF parsing (title, group-title)
-PlayerSession  AVPlayer + AVPlayerItem status observation (Combine) + tvOS externalMetadata
-SystemPlayerController  UIViewControllerRepresentable wrapping AVPlayerViewController
+PlaybackCoordinator  resolves MediaRef → PlaybackRequest (server items via MediaServerClient)
+PlayerSession        AVPlayer lifecycle, preflight, retry, watchdog, subtitles, quality, progress
+MediaServerClient    protocol ← JellyfinClient, PlexClient
+LibraryStore         bookmarks, history, favorites, positions, settings (UserDefaults)
+ServicesStore        server configs (UserDefaults) + tokens (Keychain)
+HTTPClient           timeouts, retry/backoff, HTTP status → messages, preflight
+ImageLoader          downsampled poster cache
+SubtitleParser       SRT/WebVTT
+M3UParser            channel lists, HLS detection
+Diagnostics          os.Logger + on-device log file + unclean-exit detection
 ```
 
-No third-party Swift dependencies. Build tooling: **XcodeGen** (generates the `.xcodeproj`
-from `project.yml`, so no hand-edited project file is committed) and **Pillow** (only for
-regenerating icons).
+### Jellyfin and Plex playback
+- **Direct play** when the file is MP4/M4V/MOV with H.264/HEVC video and AAC/AC-3/E-AC-3/MP3/ALAC/FLAC audio.
+- **HLS transcode** for everything else (MKV, DTS, etc.): H.264 at up to 1080p and 12 Mbps, which
+  Apple TV HD decodes in hardware. Transcoding needs your server's CPU (or hardware transcoding) to keep up.
 
-## 3. Project structure
+## 4. Project structure
 
 ```
-MediaDeck/
-├── project.yml                         XcodeGen spec (target, settings, scheme)
-├── Support/Info.plist                  Bundle info + App Transport Security
+mediadeck-tvos/
+├── project.yml                          XcodeGen spec (bundle ID, version, settings)
+├── Support/Info.plist                   Bundle info; ATS relaxed for LAN/http media servers
 ├── MediaDeck/
-│   ├── App/MediaDeckApp.swift          @main, audio session, RootView tabs
-│   ├── Models/Bookmark.swift           Bookmark, PlaylistEntry, PlayableItem
-│   ├── Services/LibraryStore.swift     Persistence + resume positions + demo content
-│   ├── Services/M3UParser.swift        Playlist download + parsing
-│   ├── Views/LibraryView.swift         Home grid + BookmarkCard
-│   ├── Views/PlaylistView.swift        Playlist entries list
-│   ├── Views/AddView.swift             URL entry
-│   ├── Views/SettingsView.swift        Settings
-│   ├── Views/PlayerView.swift          AVPlayer session + system player
-│   └── Resources/Assets.xcassets/      Layered icon + Top Shelf (generated)
-├── scripts/make_icons.py               Regenerates all icon assets
-└── .github/workflows/build-tvos.yml    CI build → unsigned IPA artifact
+│   ├── App/MediaDeckApp.swift           App entry, RootView, startup and crash handling
+│   ├── Models/Bookmark.swift            Bookmark, PlaylistEntry
+│   ├── Models/MediaModels.swift         MediaRef, WatchRecord, presets, server models, protocol
+│   ├── Services/HTTPClient.swift        Networking, errors, URL helpers, device ID
+│   ├── Services/Diagnostics.swift       Logging and unclean-exit detection
+│   ├── Services/Keychain.swift          Token storage
+│   ├── Services/ImageLoader.swift       Downsampled image cache + PosterImage view
+│   ├── Services/SubtitleParser.swift    SRT / WebVTT
+│   ├── Services/M3UParser.swift         Channel lists and HLS detection
+│   ├── Services/DemoContent.swift       Verified demo streams
+│   ├── Services/LibraryStore.swift      Library, history, favorites, settings
+│   ├── Services/ServicesStore.swift     Server accounts
+│   ├── Services/JellyfinClient.swift    Jellyfin API
+│   ├── Services/PlexClient.swift        Plex API + plex.tv PIN sign-in
+│   ├── Services/PlaybackCoordinator.swift
+│   ├── Views/PlayerView.swift           PlayerSession, system player, status and error UI
+│   ├── Views/HomeView.swift
+│   ├── Views/LibraryView.swift
+│   ├── Views/ChannelGuideView.swift
+│   ├── Views/ServersView.swift          Server list, Jellyfin and Plex setup
+│   ├── Views/ServerBrowserViews.swift   Libraries, posters, episodes, detail
+│   ├── Views/AddView.swift
+│   ├── Views/SettingsView.swift         Settings and Diagnostics
+│   ├── Views/Components.swift           MediaCard, PosterCard, Shelf
+│   └── Resources/Assets.xcassets/       Layered icon + Top Shelf
+├── DemoMedia/                           Demo channel list, subtitle test file, logos
+├── scripts/make_icons.py                Regenerates icon assets
+├── scripts/verify_streams.sh            CI stream reachability check
+└── .github/workflows/build-tvos.yml     Build → unsigned IPA (+ stream check, error annotations)
 ```
 
-## 4. Build
+## 5. Build
 
-### 4.1 GitHub Actions (from Windows, no Mac)
-1. Create a **new** GitHub repository (for example `mediadeck-tvos`) and push this folder:
-   ```powershell
-   cd MediaDeck
-   git init -b main
-   git add .
-   git commit -m "MediaDeck tvOS app"
-   git remote add origin https://github.com/<you>/mediadeck-tvos.git
-   git push -u origin main
-   ```
-2. Open the repo → **Actions** → *Build tvOS IPA (unsigned)*. It runs on every push to
-   `main`, or click **Run workflow**.
-3. When it finishes (about 5–10 minutes), open the run → **Artifacts** → download
-   `MediaDeck-unsigned-ipa`. Unzip it to get `MediaDeck-unsigned.ipa`.
+Every push to `main` builds automatically on GitHub Actions (`macos-15` runner):
 
-### 4.2 On a Mac (local or rented)
+1. Open **Actions** → the latest *Build tvOS IPA (unsigned)* run.
+2. Download **MediaDeck-unsigned-ipa** from **Artifacts** and unzip it.
+
+If a build fails, the run's summary lists the Swift compiler errors directly.
+
+On a Mac instead:
 ```bash
-brew install xcodegen
-xcodegen generate
+brew install xcodegen && xcodegen generate
 xcodebuild -project MediaDeck.xcodeproj -scheme MediaDeck -configuration Release \
   -sdk appletvos -destination 'generic/platform=tvOS' -derivedDataPath build \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 mkdir -p Payload && cp -R build/Build/Products/Release-appletvos/MediaDeck.app Payload/
 zip -qry MediaDeck-unsigned.ipa Payload
 ```
-To iterate in Xcode instead, open `MediaDeck.xcodeproj` and run on the *Apple TV* simulator.
 
-### 4.3 IPA packaging
-An IPA is a zip containing `Payload/<App>.app`. The build is deliberately unsigned:
-Sideloadly re-signs it with your Apple ID and rewrites the bundle ID if needed.
+## 6. Install / update with Sideloadly (Windows)
+1. Drag `MediaDeck-unsigned.ipa` into Sideloadly with the Apple TV selected and click **Start**.
+2. Installing over 1.0 keeps your bookmarks and settings (same bundle ID).
+3. With a free Apple ID, re-sign every 7 days. MediaDeck counts as one of the 3 sideloaded apps a free account can have active.
 
-## 5. Install with Sideloadly (Windows)
-Continue from your working setup:
-1. Drag `MediaDeck-unsigned.ipa` into Sideloadly with the Apple TV selected.
-2. Keep your usual Apple ID. Under **Advanced options**, leave the bundle ID automatic
-   unless it clashes with another app.
-3. Click **Start**. When it reaches 100%, MediaDeck appears on the Apple TV home screen.
-4. Every 7 days (free Apple ID), repeat this with the same IPA to renew it.
+## 7. Using it
 
-## 6. Testing checklist
-1. **Launch:** the icon tilts (parallax) when focused on the home screen.
-2. **Settings → Add demo streams** adds three openly licensed streams:
-   - Apple's adaptive HLS sample (checks bitrate switching up to 1080p on Apple TV HD)
-   - *Big Buck Bunny* and *Sintel* (Blender Foundation, CC BY), plain MP4
-3. **Play:** Library → select a tile. Check that:
-   - Click/tap toggles play/pause, swiping scrubs, left/right skips, and swiping down shows
-     the info panel with the title.
-   - **Menu/Back** leaves the player; reopening shows the *Resume* badge and continues
-     from the same point.
-4. **Add tab:** type a URL with the iPhone Remote keyboard → *Play now* and *Save to Library*.
-5. **Playlist:** host a `.m3u` file on your PC (see below) and add it with type *M3U playlist*.
-6. **Delete:** long-press a tile (hold the touch surface/clickpad) → *Delete*.
+**Demo content:** Settings → *Load / refresh demo streams*. This replaces older demo entries with the verified set and adds the *Demo channel guide*.
 
-### Test with your own media from Windows
-Quick LAN test: put MP4 files and a playlist in a folder and serve it:
+**Jellyfin:** Servers → *Connect a Jellyfin server* → address such as `192.168.1.20:8096`, then your username and password.
+
+**Plex:** Servers → *Connect a Plex server* → *Get a plex.tv/link code* → on your phone, open plex.tv/link and enter
+the code → pick your server. Alternatively, enter the server URL and your `X-Plex-Token` manually.
+
+**Your own files from Windows (quick test):**
 ```powershell
 cd C:\Media
 python -m http.server 8000
 ```
-`playlist.m3u` example:
-```
-#EXTM3U
-#EXTINF:-1 group-title="Home videos",Holiday 2025
-holiday-2025.mp4
-#EXTINF:-1 group-title="Home videos",Birthday
-http://192.168.1.20:8000/birthday.mp4
-```
-Add `http://<PC-IP>:8000/playlist.m3u`. Relative entries resolve against the playlist URL.
+Add `http://<PC-IP>:8000/movie.mp4` in the Add tab, optionally with `http://<PC-IP>:8000/movie.srt` as subtitles.
 Allow Python through Windows Firewall on private networks.
 
-For a full personal library, run **Jellyfin** (free and open source) on your PC. Its
-direct stream URLs are plain HTTP(S) media links that MediaDeck can play.
+**Channel lists:** add an `.m3u` (or IPTV-style `.m3u8`) URL. MediaDeck checks the content and files it
+as a channel list or a single HLS stream automatically. `group-title` and `tvg-logo` attributes are used.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
-| Symptom | Cause / fix |
+| Symptom | Meaning / fix |
 |---|---|
-| CI fails at *Generate Xcode project* | Check `project.yml` indentation (YAML). |
-| CI fails with an asset-catalog / `actool` error | Re-run `python3 scripts/make_icons.py` and commit; check that every PNG named in the `Contents.json` files exists. Open `build.log` from the failed run's artifacts. |
-| CI says tvOS SDK not found | The workflow downloads it automatically; otherwise pin a runner image whose Xcode lists `appletvos` in `xcodebuild -showsdks`. |
-| Sideloadly: "maximum number of apps" | Free Apple ID 3-app limit: remove an old sideloaded app, or use a paid account. |
-| App won't open after a week | The 7-day free certificate expired; re-sign with Sideloadly. |
-| "Playback failed" on an `http://` LAN URL | Check the PC's IP address, the firewall and that the file plays in VLC. `NSAllowsArbitraryLoadsForMedia` already permits http media. |
-| Playlist loads but is empty | Entries must be `http(s)` links (or relative paths); `file://` and `rtmp://` are ignored. |
-| Playlist over `http://` on the internet fails | ATS blocks non-HTTPS `URLSession` loads except on the local network; serve the playlist over HTTPS. |
-| MKV / AVI won't play | AVPlayer supports MP4/MOV/HLS (H.264/HEVC, AAC/AC-3/E-AC-3). Remux with ffmpeg, or let Jellyfin transcode to HLS. |
-| 4K stream stutters | Apple TV HD decodes up to 1080p; use 1080p files or adaptive HLS. |
-| Netflix/Prime etc. links fail | DRM (FairPlay) content can't play in third-party apps; use the official apps. |
+| "Access denied … (HTTP 403)" | The server refused the link. It may have expired, be region-locked, or only work on the website it came from. |
+| "Not found (HTTP 404)" | The file was moved or removed. |
+| "Too many requests (HTTP 429)" | The server is rate-limiting. MediaDeck already retried; wait and try again. |
+| "Sign-in required … (HTTP 401)" on a server | The token was revoked; sign out and in again in Servers. |
+| "format or codec isn't supported" | MKV/AVI/DTS files: play them through Jellyfin or Plex (they transcode), or remux to MP4. |
+| Jellyfin/Plex playback spins forever | The server is transcoding too slowly. Lower the Quality limit, or enable hardware transcoding on the server. |
+| Plex: "Couldn't reach … from this Apple TV" | Enable Remote Access in Plex, or use manual connect with the server's LAN address. |
+| Subtitles show garbled characters | Save the SRT as UTF-8. Windows-1256 (Arabic) and Latin-1 are auto-detected. |
+| App reopened with a "closed unexpectedly" message | Auto-resume was skipped for safety; see Settings → Diagnostics. |
+| Sideloadly "maximum number of apps" | The free Apple ID allows 3 active sideloaded apps; remove one. |
+| App stops opening after a week | The free certificate expired; re-sign with Sideloadly. |
 
-## 8. Customising
-- **Name:** `CFBundleDisplayName` in `Support/Info.plist` (and `name`/`PRODUCT_NAME` in `project.yml`).
-- **Bundle ID:** `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml`.
-- **Icon colours:** `python3 scripts/make_icons.py --accent "#0EA5E9" --accent2 "#1E3A8A"`,
-  or replace `draw_symbol()` with your own artwork. Keep the back layer opaque.
+## 9. Customising
+- **Name:** `CFBundleDisplayName` in `Support/Info.plist`.
+- **Version:** `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml`.
+- **Demo streams:** `MediaDeck/Services/DemoContent.swift` and `DemoMedia/demo-channels.m3u` (CI checks them).
+- **Icon:** `python3 scripts/make_icons.py --accent "#0EA5E9" --accent2 "#1E3A8A"`.
